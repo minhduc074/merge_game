@@ -9,6 +9,7 @@ import com.bepngon.merge.game.GameEvent
 import com.bepngon.merge.game.GameState
 import com.bepngon.merge.game.GeneratorTuning
 import com.bepngon.merge.game.ItemCatalog
+import com.bepngon.merge.game.OrderTierRule
 import com.bepngon.merge.game.ItemSource
 import com.bepngon.merge.game.Metric
 import com.bepngon.merge.game.Order
@@ -1048,6 +1049,74 @@ class GameEngineTest {
         assertTrue("Lv25 pinned to t8-11, got $t25", t25.isNotEmpty() && t25.all { it in 8..11 })
         val t30 = normalTiers(30, 0)
         assertTrue("Lv30 pinned to t8-11, got $t30", t30.isNotEmpty() && t30.all { it in 8..11 })
+    }
+
+    @Test
+    fun `server tier table overrides formula per chain`() {
+        fun normalFruitTiers(level: Int, seed0: Int): Set<Int> {
+            val s = stateWith(0 to "gen_fruit_3", nextOrderAtMs = 10, level = level)
+            var cur = s.copy(nextOrderId = 2)
+            val tiers = mutableSetOf<Int>()
+            repeat(200) { i ->
+                val (next, events) = GameEngine.maybeSpawnOrder(
+                    cur.copy(orders = emptyList(), nextOrderAtMs = 10),
+                    100 + i * 1000L, Random(seed0 + i),
+                )
+                cur = next
+                (events.single() as GameEvent.OrderSpawned).order.required
+                    .map { ItemCatalog[it] }
+                    .filter { !it.isRare && it.family == Family.FRUIT }
+                    .forEach { tiers += it.tier }
+            }
+            return tiers
+        }
+        try {
+            GameBalance.orderTierTables = mapOf(
+                "fruit" to listOf(OrderTierRule(fromLevel = 15, minTier = 9, maxTier = 10)),
+            )
+            val beforeOverride = normalFruitTiers(10, 0)
+            assertTrue(
+                "Lv10 should still use formula t4-7, got $beforeOverride",
+                beforeOverride.isNotEmpty() && beforeOverride.all { it in 4..7 },
+            )
+            val overridden = normalFruitTiers(20, 0)
+            assertTrue(
+                "Lv20 should use override t9-10, got $overridden",
+                overridden.isNotEmpty() && overridden.all { it in 9..10 },
+            )
+        } finally {
+            GameBalance.reset()
+        }
+    }
+
+    @Test
+    fun `rare tier table override applies to rare chains`() {
+        try {
+            GameBalance.orderTierTables = mapOf(
+                "rare" to listOf(OrderTierRule(fromLevel = 1, minTier = 1, maxTier = 1)),
+            )
+            GameBalance.rareOrderWeight = 100
+            val s = stateWith(0 to "gen_fruit_3", nextOrderAtMs = 10, level = 20)
+            var cur = s.copy(nextOrderId = 2)
+            var sawRare = false
+            repeat(250) { i ->
+                val (next, events) = GameEngine.maybeSpawnOrder(
+                    cur.copy(orders = emptyList(), nextOrderAtMs = 10),
+                    100 + i * 1000L, Random(i + 700),
+                )
+                cur = next
+                (events.single() as GameEvent.OrderSpawned).order.required
+                    .map { ItemCatalog[it] }
+                    .filter { it.isRare }
+                    .forEach {
+                        sawRare = true
+                        assertEquals(1, it.tier)
+                    }
+            }
+            assertTrue("no rare items requested in override test", sawRare)
+        } finally {
+            GameBalance.reset()
+        }
     }
 
     @Test

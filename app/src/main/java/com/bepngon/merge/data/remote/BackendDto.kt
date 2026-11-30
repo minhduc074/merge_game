@@ -85,6 +85,9 @@ data class GeneratorTimingConfigDto(val cooldownMs: Long, val regenMs: Long)
 data class OrderCountWeightsDto(val one: Int, val two: Int, val three: Int)
 
 @Serializable
+data class OrderTierRuleDto(val fromLevel: Int, val minTier: Int, val maxTier: Int)
+
+@Serializable
 data class OrdersConfigDto(
     val intervalMinMs: Long,
     val intervalMaxMs: Long,
@@ -93,6 +96,7 @@ data class OrdersConfigDto(
     val tierLevelSpan: Int,
     val rareWeight: Int,
     val countWeights: OrderCountWeightsDto,
+    val tierTables: Map<String, List<OrderTierRuleDto>> = emptyMap(),
 )
 
 @Serializable

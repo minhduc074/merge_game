@@ -43,4 +43,33 @@ describe("validateGameConfigPayload", () => {
     expect(errors).toContain("orders.countWeights must sum to 100");
     expect(errors.join("\n")).toContain("starting points must strictly increase");
   });
+
+  it("accepts per-chain order tier table overrides", () => {
+    const payload = structuredClone(DEFAULT_GAME_CONFIG);
+    payload.orders.tierTables = {
+      fruit: [
+        { fromLevel: 1, minTier: 1, maxTier: 4 },
+        { fromLevel: 10, minTier: 4, maxTier: 7 },
+      ],
+      rare: [{ fromLevel: 20, minTier: 3, maxTier: 3 }],
+    };
+    expect(validateGameConfigPayload(payload)).toEqual([]);
+  });
+
+  it("rejects invalid order tier table overrides", () => {
+    const payload = structuredClone(DEFAULT_GAME_CONFIG);
+    payload.orders.tierTables = {
+      fruit: [
+        { fromLevel: 1, minTier: 8, maxTier: 7 },
+        { fromLevel: 1, minTier: 1, maxTier: 12 },
+      ],
+      rare: [{ fromLevel: 0, minTier: 1, maxTier: 4 }],
+    };
+    const errors = validateGameConfigPayload(payload);
+    expect(errors).toContain("orders.tierTables.fruit[0].minTier must be <= maxTier");
+    expect(errors).toContain("orders.tierTables.fruit[1].fromLevel must not duplicate another row");
+    expect(errors).toContain("orders.tierTables.fruit[1].maxTier must be 1..11");
+    expect(errors).toContain("orders.tierTables.rare[0].fromLevel must be 1..100");
+    expect(errors).toContain("orders.tierTables.rare[0].maxTier must be 1..3");
+  });
 });

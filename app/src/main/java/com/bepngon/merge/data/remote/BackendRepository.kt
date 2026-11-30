@@ -36,6 +36,7 @@ class BackendRepository(private val context: Context) {
     private val nicknameKey = stringPreferencesKey("nickname")
     private val configVersionKey = stringPreferencesKey("game_config_version")
     private val configJsonKey = stringPreferencesKey("game_config_json")
+    private val configAppVersionCodeKey = stringPreferencesKey("game_config_app_version_code")
     private val analyticsQueueKey = stringPreferencesKey("analytics_queue")
 
     private val json = Json {
@@ -148,14 +149,18 @@ class BackendRepository(private val context: Context) {
 
     /** Returns null when the server config is unchanged, invalid for this app, or unavailable. */
     suspend fun fetchGameConfig(): Pair<Int, GameConfigPayloadDto>? {
-        val cachedVersion = context.identityStore.data.first()[configVersionKey]?.toIntOrNull()
-        val response = api.currentConfig(cachedVersion)
+        val prefs = context.identityStore.data.first()
+        val cachedVersion = prefs[configVersionKey]?.toIntOrNull()
+        val cachedAppVersionCode = prefs[configAppVersionCodeKey]?.toIntOrNull()
+        val sinceVersion = if (cachedAppVersionCode == BuildConfig.VERSION_CODE) cachedVersion else null
+        val response = api.currentConfig(sinceVersion)
         if (response.notModified) return null
         val payload = response.payload ?: return null
         if (payload.schemaVersion !in 1..2 || payload.minAppVersionCode > BuildConfig.VERSION_CODE) return null
         context.identityStore.edit {
             it[configVersionKey] = response.version.toString()
             it[configJsonKey] = json.encodeToString(payload)
+            it[configAppVersionCodeKey] = BuildConfig.VERSION_CODE.toString()
         }
         return response.version to payload
     }

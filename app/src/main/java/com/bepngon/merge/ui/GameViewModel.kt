@@ -17,6 +17,7 @@ import com.bepngon.merge.game.BoardItem
 import com.bepngon.merge.game.GameBalance
 import com.bepngon.merge.game.GeneratorTuning
 import com.bepngon.merge.game.ItemCatalog
+import com.bepngon.merge.game.OrderTierRule
 import com.bepngon.merge.game.SpawnEntry
 import com.bepngon.merge.game.ItemSource
 import com.bepngon.merge.game.RoomSave
@@ -168,9 +169,8 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
                 spawnTable = gen.spawnTable.map { SpawnEntry(it.itemId, it.weight) },
             )
         }
-        if (tunings.isEmpty()) return
         val oldMaxes = tunings.keys.associateWith { ItemCatalog[it].maxCharges }
-        ItemCatalog.applyGeneratorTunings(tunings)
+        if (tunings.isNotEmpty()) ItemCatalog.applyGeneratorTunings(tunings)
         val newMaxes = tunings.keys.associateWith { ItemCatalog[it].maxCharges }
         payload.energy?.let {
             GameBalance.energyCap = it.cap
@@ -188,6 +188,10 @@ class GameViewModel(app: Application) : AndroidViewModel(app) {
             GameBalance.orderTierWindow = it.tierWindow
             GameBalance.orderTierLevelSpan = it.tierLevelSpan
             GameBalance.rareOrderWeight = it.rareWeight
+            GameBalance.orderTierTables = it.tierTables.mapValues { (_, rows) ->
+                rows.map { row -> OrderTierRule(row.fromLevel, row.minTier, row.maxTier) }
+                    .sortedBy(OrderTierRule::fromLevel)
+            }
             GameBalance.orderCountWeightOne = it.countWeights.one
             GameBalance.orderCountWeightTwo = it.countWeights.two
             GameBalance.orderCountWeightThree = it.countWeights.three

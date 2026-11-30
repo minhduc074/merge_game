@@ -1,5 +1,14 @@
 export type SpawnEntryConfig = { itemId: string; weight: number };
 export type GeneratorConfig = { maxCharges: number; spawnTable: SpawnEntryConfig[] };
+export type OrderTierRuleConfig = { fromLevel: number; minTier: number; maxTier: number };
+export type OrderTierTableKey = "fruit" | "bakery" | "drink" | "viet" | "rare";
+export const ORDER_TIER_TABLE_CHAIN_LEN: Record<OrderTierTableKey, number> = {
+  fruit: 11,
+  bakery: 10,
+  drink: 8,
+  viet: 7,
+  rare: 3,
+};
 export type GameConfigPayload = {
   schemaVersion: number;
   minAppVersionCode?: number;
@@ -14,6 +23,9 @@ export type GameConfigPayload = {
     tierLevelSpan: number;
     rareWeight: number;
     countWeights: { one: number; two: number; three: number };
+    /** Optional per-chain breakpoints overriding the tierWindow/tierLevelSpan formula.
+     *  Rows apply from fromLevel onward; before the first row the formula is used. */
+    tierTables?: Partial<Record<OrderTierTableKey, OrderTierRuleConfig[]>>;
   };
   xp: { base: number; linear: number; quadratic: number };
   rewards: {
@@ -196,6 +208,43 @@ export function validateGameConfigPayload(payload: unknown): string[] {
     if (!intIn(orders.tierWindow, 1, 10)) errors.push("orders.tierWindow must be 1..10");
     if (!intIn(orders.tierLevelSpan, 5, 100)) errors.push("orders.tierLevelSpan must be 5..100");
     if (!intIn(orders.rareWeight, 0, 100)) errors.push("orders.rareWeight must be 0..100");
+    if (orders.tierTables !== undefined) {
+      if (!isRecord(orders.tierTables)) {
+        errors.push("orders.tierTables must be an object");
+      } else {
+        for (const [chainKey, rowsValue] of Object.entries(orders.tierTables)) {
+          const chainLen = ORDER_TIER_TABLE_CHAIN_LEN[chainKey as OrderTierTableKey];
+          const path = `orders.tierTables.${chainKey}`;
+          if (!chainLen) {
+            errors.push(`${path}: unknown chain key`);
+            continue;
+          }
+          if (!Array.isArray(rowsValue)) {
+            errors.push(`${path} must be an array`);
+            continue;
+          }
+          const seenFromLevels = new Set<number>();
+          rowsValue.forEach((rowValue, index) => {
+            const rowPath = `${path}[${index}]`;
+            if (!isRecord(rowValue)) {
+              errors.push(`${rowPath} must be an object`);
+              return;
+            }
+            if (!intIn(rowValue.fromLevel, 1, 100)) {
+              errors.push(`${rowPath}.fromLevel must be 1..100`);
+            } else if (seenFromLevels.has(rowValue.fromLevel as number)) {
+              errors.push(`${rowPath}.fromLevel must not duplicate another row`);
+            }
+            if (!intIn(rowValue.minTier, 1, chainLen)) errors.push(`${rowPath}.minTier must be 1..${chainLen}`);
+            if (!intIn(rowValue.maxTier, 1, chainLen)) errors.push(`${rowPath}.maxTier must be 1..${chainLen}`);
+            if (intIn(rowValue.minTier, 1, chainLen) && intIn(rowValue.maxTier, 1, chainLen) && (rowValue.minTier as number) > (rowValue.maxTier as number)) {
+              errors.push(`${rowPath}.minTier must be <= maxTier`);
+            }
+            if (intIn(rowValue.fromLevel, 1, 100)) seenFromLevels.add(rowValue.fromLevel as number);
+          });
+        }
+      }
+    }
     if (!isRecord(orders.countWeights)) {
       errors.push("orders.countWeights must be an object");
     } else {

@@ -661,8 +661,10 @@ object GameEngine {
         return jittered.toLong().coerceIn(GameBalance.orderIntervalMinMs, GameBalance.orderIntervalMaxMs)
     }
 
-    /** Tier window orders may ask from a chain of [chainLen] tiers at
-     *  [level]. Min tier scales with the level ratio over the chain length:
+    /** Tier window orders may ask from [def]'s chain at [level]. Server-published
+     *  per-chain breakpoints in GameBalance.orderTierTables override the formula
+     *  from their fromLevel onward; missing rows/families fall back to the formula.
+     *  Formula min tier scales with the level ratio over the chain length:
      *  `level * chainLen / 30 + 1` — Lv1 always opens at tier 1, Lv6 hits
      *  tier 3 on a 10-chain, and the window reaches the chain top ~Lv30.
      *  Max trails +GameBalance.orderTierWindow and the whole window pins at the top
@@ -671,8 +673,18 @@ object GameEngine {
      *  (rare 3-tiers) can't slide — they collapse toward their top tier
      *  instead: rares ask t1-3 early, t2-3 from ~Lv10, only the t3 jackpot
      *  past Lv20. Applies uniformly to normal and rare chains. */
-    private fun orderTierWindow(chainLen: Int, level: Int): IntRange {
+    private fun orderTierWindow(def: ItemDef, level: Int): IntRange {
+        val chainLen = def.chainLen
         if (chainLen < 1) return IntRange.EMPTY
+        val tableKey = if (def.isRare) "rare" else def.family.name.lowercase()
+        val rule = GameBalance.orderTierTables[tableKey]
+            ?.filter { it.fromLevel <= level }
+            ?.maxByOrNull { it.fromLevel }
+        if (rule != null) {
+            val min = rule.minTier.coerceIn(1, chainLen)
+            val max = rule.maxTier.coerceIn(min, chainLen)
+            return min..max
+        }
         val rawMin = level * chainLen / GameBalance.orderTierLevelSpan + 1
         return if (chainLen > GameBalance.orderTierWindow) {
             val min = rawMin.coerceIn(1, chainLen - GameBalance.orderTierWindow)
@@ -701,7 +713,7 @@ object GameEngine {
         val produceable = produceableFamilies(state)
         // Asks scale per chain with player level — see orderTierWindow.
         val candidates = ItemCatalog.allInFamilies(produceable)
-            .filter { it.tier in orderTierWindow(it.chainLen, state.level) }
+            .filter { it.tier in orderTierWindow(it, state.level) }
 
         val one = GameBalance.orderCountWeightOne
         val two = GameBalance.orderCountWeightTwo

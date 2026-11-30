@@ -99,6 +99,12 @@ tr:last-child td{border-bottom:0}
 .bracket-table{display:flex;flex-direction:column;gap:8px}
 .bracket-row{display:grid;grid-template-columns:minmax(130px,1fr) minmax(130px,1fr) 34px;gap:8px;align-items:center;padding:8px;background:#fff;border:1px solid #f1e0ce;border-radius:12px}
 .bracket-row input{width:100%}
+.tier-family{border:1px solid #f0d8c1;background:#fffaf4;border-radius:14px;padding:12px;margin-top:10px}
+.tier-family-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:9px}
+.tier-family-head h5{margin:0;font-size:14px}
+.tier-rule-table{display:flex;flex-direction:column;gap:7px}
+.tier-rule-row{display:grid;grid-template-columns:minmax(95px,1fr) minmax(82px,.8fr) minmax(82px,.8fr) 34px;gap:8px;align-items:center;padding:7px;background:white;border:1px solid #f1e0ce;border-radius:11px}
+.tier-rule-row input{width:100%}
 .inline-metric{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 10px;background:#fff7eb;border:1px solid #efd8be;border-radius:12px;margin-top:8px}
 .metric-bar{display:flex;height:12px;overflow:hidden;border-radius:999px;background:#f2e4d2;margin-top:8px;border:1px solid #ead4bd}
 .metric-seg{min-width:0;transition:width .16s ease}
@@ -229,6 +235,7 @@ function normalizeConfigShape(payload){
  payload.generatorTiming=payload.generatorTiming||{};
  payload.orders=payload.orders||{};
  payload.orders.countWeights=payload.orders.countWeights||{};
+ payload.orders.tierTables=payload.orders.tierTables||{};
  if(payload.orders.tierWindow==null)payload.orders.tierWindow=3;
  if(payload.orders.tierLevelSpan==null)payload.orders.tierLevelSpan=30;
  delete payload.orders.baseOrderTier;
@@ -344,7 +351,10 @@ function ordersSectionHtml(){
  field('1 món','orders.countWeights.one',p.orders.countWeights.one,{min:0,max:100})+
  field('2 món','orders.countWeights.two',p.orders.countWeights.two,{min:0,max:100})+
  field('3 món','orders.countWeights.three',p.orders.countWeights.three,{min:0,max:100})+
- '</div><div class="metric-bar"><div class="metric-seg" data-count-seg="one" style="background:#ff9d58"></div><div class="metric-seg" data-count-seg="two" style="background:#ffc45f"></div><div class="metric-seg" data-count-seg="three" style="background:#79c983"></div></div></div><div class="hint" style="margin-top:10px">Order chỉ hỏi family có gen machine trên bàn — viet/drink chưa ra máy thì không bao giờ bị đòi.</div></div>';
+ '</div><div class="metric-bar"><div class="metric-seg" data-count-seg="one" style="background:#ff9d58"></div><div class="metric-seg" data-count-seg="two" style="background:#ffc45f"></div><div class="metric-seg" data-count-seg="three" style="background:#79c983"></div></div></div>'+
+'<div class="subsection"><div class="row" style="justify-content:space-between"><h4 style="margin:0">Override tier theo family</h4><div class="row"><button class="small secondary" data-fill-all-tiers '+disabledAttr()+'>Tạo tất cả từ formula</button><span class="pill draft">optional</span></div></div><div class="muted" style="margin:6px 0 4px">Để trống thì client dùng formula Tier window/span ở trên. Khi có rule, client chọn rule có fromLevel lớn nhất ≤ level người chơi; trước mốc đầu tiên vẫn dùng formula. Rare gom chung mọi rare chain 3 tier.</div>'+
+ORDER_CHAINS.map(tierFamilyHtml).join('')+
+'</div><div class="hint" style="margin-top:10px">Order chỉ hỏi family có gen machine trên bàn — viet/drink chưa ra máy thì không bao giờ bị đòi. Client cũ sẽ ignore tierTables; nếu cần bắt buộc behavior mới, release app rồi tăng Min app versionCode.</div></div>';
 }
 function tierWindowRange(chainLen,level,span,win){
  if(chainLen<1)return null;
@@ -355,7 +365,46 @@ function tierWindowRange(chainLen,level,span,win){
  }
  return [Math.max(1,Math.min(chainLen,rawMin)),chainLen];
 }
-var ORDER_CHAINS=[['Trái cây',11],['Bánh',10],['Đồ uống',8],['Món Việt',7],['Rare',3]];
+var ORDER_CHAINS=[['fruit','Trái cây',11],['bakery','Bánh',10],['drink','Đồ uống',8],['viet','Món Việt',7],['rare','Rare',3]];
+var ORDER_LEVEL_PRESETS=[1,10,20,30];
+function activeTierRule(rows,level){
+ var active=null;
+ (rows||[]).forEach(function(row){
+  var from=Number(row.fromLevel)||0;
+  if(from<=level&&(!active||from>=(Number(active.fromLevel)||0)))active=row;
+ });
+ return active;
+}
+function tierRangeForChain(key,len,level,p){
+ var rows=p.orders.tierTables&&p.orders.tierTables[key];
+ var rule=activeTierRule(rows,level);
+ if(rule){
+  var mn=Math.max(1,Math.min(len,Number(rule.minTier)||1));
+  var mx=Math.max(mn,Math.min(len,Number(rule.maxTier)||mn));
+  return [mn,mx,true];
+ }
+ var span=Number(p.orders.tierLevelSpan)||30,win=Number(p.orders.tierWindow)||3;
+ var range=tierWindowRange(len,level,span,win);
+ return [range[0],range[1],false];
+}
+function tierRowsFromFormula(len,span,win){
+ return ORDER_LEVEL_PRESETS.map(function(level){
+  var range=tierWindowRange(len,level,span,win);
+  return {fromLevel:level,minTier:range[0],maxTier:range[1]};
+ });
+}
+function tierFamilyHtml(chain){
+ var key=chain[0],label=chain[1],len=chain[2];
+ var rows=(state.draft.orders.tierTables&&state.draft.orders.tierTables[key])||[];
+ var body=rows.length?rows.map(function(row,i){
+  return '<div class="tier-rule-row"><input type="number" min="1" max="100" step="1" data-path="orders.tierTables.'+key+'.'+i+'.fromLevel" value="'+esc(row.fromLevel)+'" title="Từ level" '+disabledAttr()+'>'+
+   '<input type="number" min="1" max="'+len+'" step="1" data-path="orders.tierTables.'+key+'.'+i+'.minTier" value="'+esc(row.minTier)+'" title="Min tier" '+disabledAttr()+'>'+
+   '<input type="number" min="1" max="'+len+'" step="1" data-path="orders.tierTables.'+key+'.'+i+'.maxTier" value="'+esc(row.maxTier)+'" title="Max tier" '+disabledAttr()+'>'+
+   '<button class="danger icon" data-del-tier-rule="'+key+':'+i+'" title="Xoá mốc" '+disabledAttr()+'>×</button></div>';
+ }).join(''):'<div class="empty" style="padding:12px">Không override — family này đang dùng formula ở trên.</div>';
+ var head='<div class="tier-rule-row" style="padding:2px 7px;background:transparent;border:0"><span class="hint">Từ level</span><span class="hint">Min tier</span><span class="hint">Max tier</span><span></span></div>';
+ return '<div class="tier-family"><div class="tier-family-head"><div><h5>'+esc(label)+' <span class="muted">chain '+len+' tier</span></h5><div class="hint">Rule áp dụng từ mốc level đó trở đi.</div></div><button class="small ghost" data-fill-tier="'+key+'" '+disabledAttr()+'>Tạo mốc từ formula</button></div><div class="tier-rule-table">'+head+body+'</div><div class="row" style="margin-top:8px"><button class="small secondary" data-add-tier-rule="'+key+'" '+disabledAttr()+'>+ Thêm mốc</button></div></div>';
+}
 function bracketRows(kind){
  var rows=(state.draft.rewards[kind]||[]).map(function(row,i){
   return '<div class="bracket-row"><input type="number" min="0" max="1000000" step="1" data-path="rewards.'+kind+'.'+i+'.0" value="'+esc(row[0])+'" placeholder="Từ điểm" '+disabledAttr()+'><input type="number" min="1" max="10000" step="1" data-path="rewards.'+kind+'.'+i+'.1" value="'+esc(row[1])+'" placeholder="Số điểm cho 1⚡" '+disabledAttr()+'><button class="danger icon" data-del-bracket="'+kind+':'+i+'" '+disabledAttr()+'>×</button></div>';
@@ -385,7 +434,7 @@ function reviewSectionHtml(){
  return '<div class="config-section"><div class="section-head"><div><h3>Tổng kết trước khi publish</h3><p class="muted">Đọc nhanh tác động chính thay vì phải tự parse JSON.</p></div></div><div class="summary-grid">'+
  '<div class="summary-card"><b>🧺 Generators</b><ul><li>'+GEN_IDS.length+' generator được cấu hình</li><li data-review-genbad>—</li><li>Weight mỗi bảng phải đủ 100%</li></ul></div>'+
  '<div class="summary-card"><b>⚡ Energy</b><ul><li>Cap: '+esc(state.draft.energy.cap)+'</li><li>Cost/spawn: '+esc(state.draft.energy.perSpawn)+'</li><li data-review-energy>—</li></ul></div>'+
- '<div class="summary-card"><b>📦 Orders</b><ul><li>Tối đa '+esc(state.draft.orders.maxActive)+' order active</li><li>Window: min+'+esc(state.draft.orders.tierWindow)+' · span '+esc(state.draft.orders.tierLevelSpan)+'</li><li data-review-orderpace>—</li></ul></div>'+
+ '<div class="summary-card"><b>📦 Orders</b><ul><li>Tối đa '+esc(state.draft.orders.maxActive)+' order active</li><li>Window: min+'+esc(state.draft.orders.tierWindow)+' · span '+esc(state.draft.orders.tierLevelSpan)+'</li><li data-review-tiertables>—</li><li data-review-orderpace>—</li></ul></div>'+
  '<div class="summary-card"><b>🏆 Rewards</b><ul><li data-review-xp>—</li><li data-review-mini>—</li><li data-review-block>—</li></ul></div>'+
  '</div><div class="subsection"><h4>Checklist vận hành</h4><div class="warn">Nên validate sau khi chỉnh, publish ngoài giờ cao điểm nếu thay đổi lớn, và ghi chú rõ lý do balance để rollback dễ hiểu.</div></div></div>';
 }
@@ -415,6 +464,42 @@ function bindConfigBody(){
  if(addRare)addRare.onclick=function(){var id=addRare.getAttribute('data-add-rare');state.draft.generators[state.activeGen].spawnTable.push({itemId:id,weight:2});markDirty();refreshConfigBody()};
  Array.prototype.forEach.call(document.querySelectorAll('[data-del-bracket]'),function(b){b.onclick=function(){var parts=b.getAttribute('data-del-bracket').split(':');state.draft.rewards[parts[0]].splice(Number(parts[1]),1);markDirty();refreshConfigBody()}});
  Array.prototype.forEach.call(document.querySelectorAll('[data-add-bracket]'),function(b){b.onclick=function(){var kind=b.getAttribute('data-add-bracket');var rows=state.draft.rewards[kind];var last=rows.length?Number(rows[rows.length-1][0])||0:0;rows.push([last+100,kind==='miniEnergyBrackets'?40:100]);markDirty();refreshConfigBody()}});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-add-tier-rule]'),function(b){b.onclick=function(){
+  var key=b.getAttribute('data-add-tier-rule');
+  var chain=ORDER_CHAINS.filter(function(c){return c[0]===key})[0];
+  var len=chain?chain[2]:3;
+  state.draft.orders.tierTables=state.draft.orders.tierTables||{};
+  var rows=state.draft.orders.tierTables[key]||(state.draft.orders.tierTables[key]=[]);
+  var last=rows.reduce(function(best,row){return Math.max(best,Number(row.fromLevel)||0)},0);
+  rows.push({fromLevel:rows.length?Math.min(100,last+10):1,minTier:1,maxTier:Math.min(len,4)});
+  markDirty();refreshConfigBody();
+ }});
+ Array.prototype.forEach.call(document.querySelectorAll('[data-del-tier-rule]'),function(b){b.onclick=function(){
+  var parts=b.getAttribute('data-del-tier-rule').split(':');
+  var rows=state.draft.orders.tierTables[parts[0]]||[];
+  rows.splice(Number(parts[1]),1);
+  markDirty();refreshConfigBody();
+ }});
+ var fillAll=document.querySelector('[data-fill-all-tiers]');
+ if(fillAll)fillAll.onclick=function(){
+  var tables=state.draft.orders.tierTables||{};
+  var hasRows=ORDER_CHAINS.some(function(chain){return (tables[chain[0]]||[]).length>0});
+  if(hasRows&&!confirm('Ghi đè mọi override tier hiện tại bằng các mốc từ formula?'))return;
+  var span=Number(state.draft.orders.tierLevelSpan)||30,win=Number(state.draft.orders.tierWindow)||3;
+  state.draft.orders.tierTables=state.draft.orders.tierTables||{};
+  ORDER_CHAINS.forEach(function(chain){state.draft.orders.tierTables[chain[0]]=tierRowsFromFormula(chain[2],span,win)});
+  markDirty();refreshConfigBody();
+ };
+ Array.prototype.forEach.call(document.querySelectorAll('[data-fill-tier]'),function(b){b.onclick=function(){
+  var key=b.getAttribute('data-fill-tier');
+  var chain=ORDER_CHAINS.filter(function(c){return c[0]===key})[0];
+  if(!chain)return;
+  var rows=state.draft.orders.tierTables[key]||[];
+  if(rows.length&&!confirm('Ghi đè override hiện tại của '+chain[1]+' bằng các mốc từ formula?'))return;
+  var span=Number(state.draft.orders.tierLevelSpan)||30,win=Number(state.draft.orders.tierWindow)||3;
+  state.draft.orders.tierTables[key]=tierRowsFromFormula(chain[2],span,win);
+  markDirty();refreshConfigBody();
+ }});
 }
 function setPath(obj,path,value){
  var keys=String(path).split('.');
@@ -465,6 +550,7 @@ function validateClientConfig(p){
  var cw=p.orders.countWeights||{};
  if(!isInt(cw.one,0,100)||!isInt(cw.two,0,100)||!isInt(cw.three,0,100))errors.push('Order count weights phải 0..100');
  else if(cw.one+cw.two+cw.three!==100)errors.push('Order count weights đang '+(cw.one+cw.two+cw.three)+'%, cần đúng 100%');
+ validateTierTablesClient(p,errors);
  if(!isInt(p.xp.base,1,10000))errors.push('XP base phải 1..10000');
  if(!isInt(p.xp.linear,0,10000))errors.push('XP linear phải 0..10000');
  if(!isInt(p.xp.quadratic,0,10000))errors.push('XP quadratic phải 0..10000');
@@ -475,6 +561,32 @@ function validateClientConfig(p){
  validateBracketsClient(p.rewards.miniEnergyBrackets,'Thả trái',errors);
  validateBracketsClient(p.rewards.blockEnergyBrackets,'Xếp khối',errors);
  return errors;
+}
+function validateTierTablesClient(p,errors){
+ var tables=p.orders.tierTables;
+ if(tables==null)return;
+ if(typeof tables!=='object'||Array.isArray(tables)){errors.push('Order tier tables phải là object theo family');return}
+ ORDER_CHAINS.forEach(function(chain){
+  var key=chain[0],label=chain[1],len=chain[2];
+  var rows=tables[key];
+  if(rows===undefined)return;
+  if(!Array.isArray(rows)){errors.push(label+': tier table phải là array');return}
+  var seen={};
+  rows.forEach(function(row,i){
+   var where=label+' mốc '+(i+1);
+   if(!row||typeof row!=='object'){errors.push(where+': rule phải là object');return}
+   if(!isInt(row.fromLevel,1,100))errors.push(where+': fromLevel phải 1..100');
+   else if(seen[row.fromLevel])errors.push(where+': fromLevel bị trùng');
+   else seen[row.fromLevel]=true;
+   if(!isInt(row.minTier,1,len))errors.push(where+': minTier phải 1..'+len);
+   if(!isInt(row.maxTier,1,len))errors.push(where+': maxTier phải 1..'+len);
+   if(isInt(row.minTier,1,len)&&isInt(row.maxTier,1,len)&&row.minTier>row.maxTier)errors.push(where+': minTier không được lớn hơn maxTier');
+  });
+ });
+ Object.keys(tables).forEach(function(key){
+  var known=ORDER_CHAINS.some(function(chain){return chain[0]===key});
+  if(!known)errors.push('Order tier tables: family không hợp lệ '+key);
+ });
 }
 function validateBracketsClient(rows,label,errors){
  if(!Array.isArray(rows)||!rows.length){errors.push(label+': cần ít nhất một bracket');return}
@@ -542,10 +654,15 @@ function updateDerivedText(){
  if(re)re.textContent='Regen 1⚡ mỗi '+Math.round((Number(p.energy.regenMs)||0)/1000)+'s';
  var tp=document.querySelector('[data-tier-preview]');
  if(tp){
-  var span=Number(p.orders.tierLevelSpan)||30,win=Number(p.orders.tierWindow)||3;
   tp.innerHTML=ORDER_CHAINS.map(function(c){
-   return '<b>'+c[0]+'</b> '+[1,10,20,30].map(function(lv){var r=tierWindowRange(c[1],lv,span,win);return 'Lv'+lv+' t'+r[0]+'-'+r[1]}).join(' · ');
-  }).join('<br>');
+   return '<b>'+c[1]+'</b> '+ORDER_LEVEL_PRESETS.map(function(lv){var r=tierRangeForChain(c[0],c[2],lv,p);return 'Lv'+lv+' t'+r[0]+'-'+r[1]+(r[2]?'*':'')}).join(' · ');
+  }).join('<br>')+'<div class="hint">* đang dùng override tierTables; không có * là formula.</div>';
+ }
+ var rt=document.querySelector('[data-review-tiertables]');
+ if(rt){
+  var tables=p.orders.tierTables||{};
+  var overridden=ORDER_CHAINS.filter(function(c){return (tables[c[0]]||[]).length>0});
+  rt.textContent=overridden.length?('Override tier: '+overridden.map(function(c){return c[1]+' ×'+(tables[c[0]]||[]).length}).join(', ')):'Không override tier — dùng formula chung';
  }
  var ro=document.querySelector('[data-review-orderpace]');
  if(ro)ro.textContent='Nhịp order '+Math.round((Number(p.orders.intervalMinMs)||0)/1000)+'s → '+Math.round((Number(p.orders.intervalMaxMs)||0)/1000)+'s';
@@ -573,7 +690,17 @@ function updateConfigHealth(){
  }
 }
 function editorPayload(){
- return normalizeConfigShape(clone(state.draft));
+ var payload=normalizeConfigShape(clone(state.draft));
+ var tables=payload.orders&&payload.orders.tierTables;
+ if(tables){
+  Object.keys(tables).forEach(function(key){
+   var rows=tables[key];
+   if(Array.isArray(rows)&&rows.length===0)delete tables[key];
+   else if(Array.isArray(rows))tables[key]=rows.slice().sort(function(a,b){return (Number(a.fromLevel)||0)-(Number(b.fromLevel)||0)});
+  });
+  if(!Object.keys(tables).length)delete payload.orders.tierTables;
+ }
+ return payload;
 }
 function cfgMessage(html,isErr){document.getElementById('cfgMsg').innerHTML='<div class="'+(isErr?'error':'ok')+'" style="margin-top:10px">'+html+'</div>'}
 function escLines(lines){return lines.map(function(line){return esc(line)}).join('<br>')}

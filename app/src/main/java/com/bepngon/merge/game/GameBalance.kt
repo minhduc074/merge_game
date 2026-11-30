@@ -1,5 +1,7 @@
 package com.bepngon.merge.game
 
+data class OrderTierRule(val fromLevel: Int, val minTier: Int, val maxTier: Int)
+
 /** Mutable remote-tunable balance. Defaults mirror the bundled v1.1.x tuning;
  *  server config replaces these at runtime. Game code should read this object
  *  instead of hardcoded constants where remote balancing matters. */
@@ -15,6 +17,7 @@ object GameBalance {
     @Volatile var orderTierWindow = 3
     @Volatile var orderTierLevelSpan = 30
     @Volatile var rareOrderWeight = 1
+    @Volatile var orderTierTables: Map<String, List<OrderTierRule>> = emptyMap()
     @Volatile var orderCountWeightOne = 40
     @Volatile var orderCountWeightTwo = 35
     @Volatile var orderCountWeightThree = 25
@@ -33,6 +36,7 @@ object GameBalance {
         genCooldownMs = 30_000L; genRegenMs = 30_000L
         maxActiveOrders = 5; orderIntervalMinMs = 6_000L; orderIntervalMaxMs = 28_000L
         orderTierWindow = 3; orderTierLevelSpan = 30; rareOrderWeight = 1
+        orderTierTables = emptyMap()
         orderCountWeightOne = 40; orderCountWeightTwo = 35; orderCountWeightThree = 25
         xpBase = 60; xpLinear = 15; xpQuadratic = 5
         comboWindowMs = 30_000L; comboMin = 3; qteEnergy = 15; qteCoins = 30
