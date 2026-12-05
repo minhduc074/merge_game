@@ -1,5 +1,66 @@
 # Bếp Ngon Merge — Release Notes
 
+## v1.1.3 — art mới + liveops tier đơn theo family (VI)
+
+### Mới / cải tiến
+
+- **Art item và máy sinh được vẽ lại** để nhìn nhanh là phân biệt được ngay:
+  máy sinh đứng trên bệ tròn theo màu family, item thường không còn bệ; item
+  hiếm có aura vàng trong art và ô trên bàn cờ cũng có nền/viền vàng.
+- **Override tier đơn hàng theo family**: liveops có thể chỉnh mốc level +
+  min/max tier riêng cho trái cây, bánh, đồ uống, món Việt hoặc rare thay vì
+  chỉ dùng formula trượt chung. Family/mốc level chưa có override vẫn fallback
+  về formula như cũ.
+- **Admin config có editor + validation + preview** cho bảng tier override,
+  hỗ trợ tạo nhanh rule từ formula hiện tại.
+- Client tự refetch remote config sau khi nâng version app để nhận behavior
+  mới ngay cả khi version config server không đổi.
+
+## v1.1.3 — new art + per-family liveops order tiers (EN)
+
+### New / improved
+
+- **Redrawn item and generator art** for at-a-glance readability: generators
+  now sit on family-colored pedestals while regular items never do; rare items
+  have a golden aura in the artwork plus a gold-tinted board tile.
+- **Per-family order tier overrides**: liveops can tune level breakpoints and
+  min/max tiers separately for fruit, bakery, drink, Vietnamese food, or rare
+  chains instead of relying only on the shared sliding-window formula. Missing
+  families/breakpoints still fall back to the old formula.
+- **Admin config editor + validation + preview** for tier override tables,
+  including one-click generation from the current formula.
+- Clients refetch remote config after an app upgrade so new behavior is picked
+  up even when the server config version itself is unchanged.
+
+## v1.1.2 — remote balance đầy đủ + vận hành liveops (VI)
+
+### Mới / cải tiến
+
+- **Áp dụng remote config đầy đủ** cho generators, energy, nhịp hồi, đơn hàng,
+  XP và phần thưởng từ trang admin.
+- **Fallback bundled khớp balance production**: capacity máy sinh 8/16/24,
+  energy hồi 20s, generator hồi 30s; save cũ có máy đang full theo capacity
+  6/12/18 được migrate đúng.
+- **Analytics offline queue**: client xếp hàng sự kiện khi mất mạng, gửi batch
+  có retry kèm metadata app/config.
+- **Xếp khối chuyển sang bàn 6x6**, bộ khối đơn giản hơn và chỉ clear hàng/cột
+  mới tính điểm.
+- **Energy hồi offline** được lưu và catch-up khi mở lại app.
+
+## v1.1.2 — full remote balance + liveops operations (EN)
+
+### New / improved
+
+- **Full remote balance config** for generators, energy timing, orders, XP,
+  and rewards from the admin page.
+- **Bundled fallback aligned with production balance**: generator capacity
+  8/16/24, 20s energy regen, 30s generator regen; saves with generators full
+  under the legacy 6/12/18 capacity table migrate correctly.
+- **Offline analytics queue** with batching, retry, and app/config metadata.
+- **Block Puzzle moved to a 6x6 board** with simpler pieces and clear-only
+  scoring.
+- **Persistent offline energy regeneration** catches up when the app reopens.
+
 ## v1.1.1 — cân bằng máy sinh 🇻🇳
 
 ### Cân bằng
