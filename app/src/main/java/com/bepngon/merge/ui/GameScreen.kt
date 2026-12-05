@@ -1188,6 +1188,10 @@ private fun ItemTile(
                         Brush.verticalGradient(
                             listOf(Color(0xFFE1F5FE), Color(0xFFB3E5FC)),
                         )
+                    } else if (def.isRare) {
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFFFF8E1), Color(0xFFFFD54F)),
+                        )
                     } else {
                         Brush.verticalGradient(
                             listOf(Color(0xFFFFFFFF), Color(def.family.tint)),
@@ -1196,8 +1200,12 @@ private fun ItemTile(
                     RoundedCornerShape(12.dp),
                 )
                 .border(
-                    1.dp,
-                    if (item.frozen) Color(0xFF4FC3F7) else Color(def.family.tint).darken(0.82f),
+                    if (def.isRare && !item.frozen) 1.5.dp else 1.dp,
+                    when {
+                        item.frozen -> Color(0xFF4FC3F7)
+                        def.isRare -> Gold
+                        else -> Color(def.family.tint).darken(0.82f)
+                    },
                     RoundedCornerShape(12.dp),
                 ),
             contentAlignment = Alignment.Center,

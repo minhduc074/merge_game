@@ -27,3 +27,6 @@ art_out/decor_slices/
 tools/__pycache__/
 art_out/furniture_pack/slices/
 art_out/furniture_pack/contact*.png
+art_out/items_raw/
+art_out/items_raw_old/
+art_out/items_sheet.png
